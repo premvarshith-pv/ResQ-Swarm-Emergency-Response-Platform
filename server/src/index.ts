@@ -1,9 +1,13 @@
 import express from 'express';
+import path from 'path';
+import fs from 'fs';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { env } from './config/env';
 import { errorHandler } from './middleware/errorHandler';
+import { prisma } from './lib/prisma';
+import { seedDatabase } from '../prisma/seed';
 import authRoutes from './routes/auth';
 import emergencyRoutes from './routes/emergencies';
 import warehouseRoutes from './routes/warehouses';
@@ -42,8 +46,37 @@ app.use('/api/deliveries', deliveryRoutes);
 app.use('/api/simulation', simulationRoutes);
 app.use('/api/analytics', analyticsRoutes);
 
+// Serve built frontend in production / single-service deployments
+const candidateDistPaths = [
+  path.resolve(__dirname, '../../client/dist'),
+  path.resolve(__dirname, '../../../client/dist'),
+  path.resolve(process.cwd(), '../client/dist'),
+  path.resolve(process.cwd(), 'client/dist'),
+];
+const clientDistPath = candidateDistPaths.find((p) => fs.existsSync(path.join(p, 'index.html')));
+if (clientDistPath) {
+  app.use(express.static(clientDistPath));
+  app.get(/^(?!\/api).*/, (_req, res) => {
+    res.sendFile(path.join(clientDistPath, 'index.html'));
+  });
+}
+
 app.use(errorHandler);
 
-app.listen(env.port, () => {
-  console.log(`ResQ Swarm API server listening on http://localhost:${env.port}`);
-});
+async function bootstrap() {
+  try {
+    const existingScenario = await prisma.emergencyScenario.findFirst();
+    if (!existingScenario) {
+      console.log('No scenario found in database; auto-seeding Operation Flood Shield...');
+      await seedDatabase(prisma);
+    }
+  } catch (err) {
+    console.warn('Auto-seed check skipped:', err instanceof Error ? err.message : err);
+  }
+
+  app.listen(env.port, () => {
+    console.log(`ResQ Swarm API server listening on http://localhost:${env.port}`);
+  });
+}
+
+bootstrap();

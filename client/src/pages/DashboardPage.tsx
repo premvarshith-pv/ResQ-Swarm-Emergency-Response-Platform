@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   Package,
   RefreshCw,
-  Road,
   RotateCcw,
   Send,
   Truck,

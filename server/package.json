@@ -2,11 +2,11 @@
   "name": "resq-swarm-server",
   "version": "1.0.0",
   "description": "ResQ Swarm Backend API & Multi-Agent Orchestrator",
-  "main": "dist/index.js",
+  "main": "dist/src/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
-    "start": "node dist/index.js",
+    "start": "node dist/src/index.js",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev --name init",
     "db:push": "prisma db push",
