@@ -9,6 +9,43 @@ ResQ Swarm is a full-stack, AI-powered emergency response and supply chain coord
 
 ---
 
+## Chosen Vertical
+
+**Disaster Management, Emergency Response & Humanitarian Supply Chain Logistics**  
+Persona: Multi-role Emergency Operations Center (**Emergency Administrator**, **Relief Coordinator**, and **Field Operator**) managing severe flash-flooding in the simulated **Riverdale Flood Basin** (*Operation Flood Shield*).
+
+---
+
+## Approach and Logic
+
+ResQ Swarm separates **AI-assisted situational interpretation** from **deterministic operational safety checks**:
+
+1. **AI Situational Reasoning (`aiProvider.ts`):** Uses the Gemini API (`gemini-2.5-flash`) when `GEMINI_API_KEY` is configured—or an automatic **Deterministic Demo Mode** when offline/unconfigured—to summarize unstructured field reports and surface uncertainty indicators.
+2. **Deterministic Priority Scoring (`priorityService.ts`):** Calculates an explainable urgency score (`0–100+`) from severity weight, affected population, wait time, medical/water/rescue urgency, and road isolation. AI cannot arbitrarily override safety scores; only authorized coordinators can apply a logged manual override.
+3. **Graph Route Optimization (`routePlanner.ts`):** Models the road network as a weighted bidirectional graph and runs **Dijkstra's algorithm** to compute the fastest safe route and an alternative corridor. `BLOCKED` roads are strictly excluded from every valid route.
+4. **Transactional Resource Allocation (`agents.ts`):** Warehouse inventory reservations, vehicle capacity checks, and delivery creation execute inside atomic **Prisma SQLite transactions** so negative inventory and duplicate vehicle assignments are impossible.
+
+---
+
+## How the Solution Works
+
+1. **Report Intake & Triage:** Emergency requests arrive with location, severity, affected population, and required supply categories.
+2. **6-Agent Swarm Pipeline (`orchestrator.ts`):** The central orchestrator runs six specialized agents sequentially and logs every input, output, duration, and status to SQLite:
+   - *Emergency Intelligence Agent* → *Emergency Prioritization Agent* → *Resource Inventory Agent* → *Route Intelligence Agent* → *Logistics Coordination Agent* → *Delivery Monitoring Agent*.
+3. **Human-in-the-Loop Approval:** Proposed deliveries enter `AWAITING_APPROVAL` and require a Relief Coordinator or Administrator to approve & dispatch.
+4. **Adaptive Simulation & Rerouting:** As simulation ticks advance, vehicles move along their route waypoints. Blocking a road (e.g., `RD-04` Riverdale East Bridge) triggers immediate route recalculation or flags `DELAYED` if all corridors are blocked.
+
+---
+
+## Assumptions Made
+
+- **Simulated Environment:** Coordinates (`Riverdale Flood Basin`), 3 warehouses, 8 affected zones, 10 vehicles, 20 road segments, and 15 baseline requests are fictional and seeded deterministically.
+- **Safety Boundaries:** The platform is a decision-support prototype; it never contacts real emergency services or dispatches physical vehicles.
+- **Serverless Persistence:** On Vercel Serverless deployments, the pre-seeded SQLite database (`server/prisma/dev.db`) is copied to `/tmp/dev.db` per warm instance; for persistent multi-user cloud storage, `DATABASE_URL` can be pointed to a managed database.
+- **Offline / No-Key Resilience:** All 6 agents, routing, allocation, simulation, and analytics operate 100% locally without requiring paid APIs.
+
+---
+
 ## Architecture & Tech Stack
 
 - **Frontend:** React 18, Vite, TypeScript, Tailwind CSS, Lucide React, Recharts, Leaflet + OpenStreetMap (with local tactical SVG fallback map)

@@ -1,6 +1,5 @@
 node_modules/
 dist/
-server/prisma/*.db
 server/prisma/*.db-journal
 server/.env
 client/dist/
