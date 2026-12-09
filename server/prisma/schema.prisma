@@ -1,0 +1,296 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique
+  passwordHash String
+  name         String
+  role         String        @default("COORDINATOR") // ADMIN | COORDINATOR | OPERATOR
+  badgeId      String?
+  phone        String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  requests     EmergencyRequest[]
+  deliveries   Delivery[]    @relation("ApprovedBy")
+  logs         ActivityLog[]
+  notifications Notification[]
+}
+
+model EmergencyScenario {
+  id              String             @id @default(cuid())
+  name            String
+  description     String
+  region          String             @default("Riverdale Flood Basin")
+  status          String             @default("ACTIVE") // ACTIVE | PAUSED | COMPLETED
+  isSimulated     Boolean            @default(true)
+  simulationSpeed Float              @default(1.0)
+  tickCount       Int                @default(0)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  locations       AffectedLocation[]
+  requests        EmergencyRequest[]
+  warehouses      Warehouse[]
+  vehicles        Vehicle[]
+  roads           RoadSegment[]
+  deliveries      Delivery[]
+  workflows       AgentWorkflow[]
+}
+
+model AffectedLocation {
+  id                  String             @id @default(cuid())
+  scenarioId          String
+  scenario            EmergencyScenario  @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  code                String
+  name                String
+  latitude            Float
+  longitude           Float
+  population          Int
+  floodLevel          String             @default("MODERATE") // LOW | MODERATE | SEVERE | CRITICAL
+  accessibilityStatus String             @default("ACCESSIBLE") // ACCESSIBLE | PARTIAL | ISOLATED
+  isSafeZone          Boolean            @default(false)
+  description         String
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  requests            EmergencyRequest[]
+
+  @@unique([scenarioId, code])
+  @@index([scenarioId])
+}
+
+model EmergencyRequest {
+  id                  String                 @id @default(cuid())
+  requestCode         String                 @unique
+  scenarioId          String
+  scenario            EmergencyScenario      @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  locationId          String
+  location            AffectedLocation       @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  emergencyType       String                 // FLOOD | EARTHQUAKE | CYCLONE | FIRE | SUPPLY_DISRUPTION
+  severity            String                 // CRITICAL | HIGH | MEDIUM | LOW
+  affectedPeople      Int
+  rawReport           String
+  summary             String?
+  uncertaintyNotes    String?
+  accessibilityStatus String                 @default("ACCESSIBLE") // ACCESSIBLE | PARTIAL | ISOLATED
+  fulfillmentStatus   String                 @default("PENDING") // PENDING | ANALYZED | PLANNED | IN_PROGRESS | PARTIAL | FULFILLED | CANCELLED
+  priorityScore       Float                  @default(0)
+  priorityRank        Int?
+  priorityExplanation String?
+  manualOverride      Boolean                @default(false)
+  createdById         String?
+  createdBy           User?                  @relation(fields: [createdById], references: [id])
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+  items               EmergencyRequestItem[]
+  deliveries          Delivery[]
+
+  @@index([scenarioId, severity])
+  @@index([fulfillmentStatus])
+}
+
+model EmergencyRequestItem {
+  id                String           @id @default(cuid())
+  requestId         String
+  request           EmergencyRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  category          String           // DRINKING_WATER | FOOD_PACKETS | MEDICAL_KITS | BLANKETS | RESCUE_EQUIPMENT | HYGIENE_KITS
+  quantityRequired  Int
+  quantityAllocated Int              @default(0)
+  quantityDelivered Int              @default(0)
+
+  @@unique([requestId, category])
+}
+
+model Warehouse {
+  id          String            @id @default(cuid())
+  scenarioId  String
+  scenario    EmergencyScenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  code        String
+  name        String
+  regionName  String
+  latitude    Float
+  longitude   Float
+  status      String            @default("OPERATIONAL") // OPERATIONAL | LOW_STOCK | OFFLINE
+  capacity    Int               @default(5000)
+  managerName String
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  inventory   InventoryItem[]
+  deliveries  Delivery[]
+
+  @@unique([scenarioId, code])
+  @@index([scenarioId])
+}
+
+model InventoryItem {
+  id                String    @id @default(cuid())
+  warehouseId       String
+  warehouse         Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  category          String    // DRINKING_WATER | FOOD_PACKETS | MEDICAL_KITS | BLANKETS | RESCUE_EQUIPMENT | HYGIENE_KITS
+  quantityAvailable Int
+  quantityReserved  Int       @default(0)
+  minThreshold      Int       @default(50)
+  unit              String    @default("units")
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([warehouseId, category])
+}
+
+model Vehicle {
+  id               String            @id @default(cuid())
+  scenarioId       String
+  scenario         EmergencyScenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  code             String
+  name             String
+  type             String            // TRUCK | BOAT | VAN | HELICOPTER | AMBULANCE
+  capacity         Int
+  status           String            @default("AVAILABLE") // AVAILABLE | ASSIGNED | IN_TRANSIT | MAINTENANCE
+  currentLat       Float
+  currentLng       Float
+  driverName       String
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  deliveries       Delivery[]
+
+  @@unique([scenarioId, code])
+  @@index([scenarioId, status])
+}
+
+model RoadSegment {
+  id          String            @id @default(cuid())
+  scenarioId  String
+  scenario    EmergencyScenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  code        String
+  name        String
+  fromCode    String
+  toCode      String
+  fromName    String
+  toName      String
+  fromLat     Float
+  fromLng     Float
+  toLat       Float
+  toLng       Float
+  distanceKm  Float
+  baseTimeMin Float
+  status      String            @default("OPEN") // OPEN | CONGESTED | BLOCKED | RESTRICTED
+  riskLevel   String            @default("LOW") // LOW | MEDIUM | HIGH | CRITICAL
+  updatedAt   DateTime          @updatedAt
+
+  @@unique([scenarioId, code])
+  @@index([scenarioId, status])
+}
+
+model Delivery {
+  id               String            @id @default(cuid())
+  deliveryCode     String            @unique
+  scenarioId       String
+  scenario         EmergencyScenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  requestId        String
+  request          EmergencyRequest  @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  warehouseId      String
+  warehouse        Warehouse         @relation(fields: [warehouseId], references: [id])
+  vehicleId        String?
+  vehicle          Vehicle?          @relation(fields: [vehicleId], references: [id])
+  status           String            @default("AWAITING_APPROVAL") // PROPOSED | AWAITING_APPROVAL | APPROVED | DISPATCHED | IN_TRANSIT | DELAYED | DELIVERED | CANCELLED
+  routeJson        String            // JSON array of route nodes & segments
+  alternativeJson  String?           // JSON array of alternative route
+  totalDistanceKm  Float
+  estimatedMinutes Float
+  progressPct      Float             @default(0)
+  currentLat       Float
+  currentLng       Float
+  approvedById     String?
+  approvedBy       User?             @relation("ApprovedBy", fields: [approvedById], references: [id])
+  approvedAt       DateTime?
+  dispatchedAt     DateTime?
+  deliveredAt      DateTime?
+  notes            String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  items            DeliveryItem[]
+
+  @@index([scenarioId, status])
+  @@index([requestId])
+}
+
+model DeliveryItem {
+  id         String   @id @default(cuid())
+  deliveryId String
+  delivery   Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  category   String
+  quantity   Int
+
+  @@unique([deliveryId, category])
+}
+
+model AgentWorkflow {
+  id            String            @id @default(cuid())
+  workflowCode  String            @unique
+  scenarioId    String
+  scenario      EmergencyScenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  triggerType   String            // MANUAL | SIMULATION | ROAD_BLOCKAGE | NEW_REQUEST
+  status        String            @default("RUNNING") // PENDING | RUNNING | COMPLETED | NEEDS_REVIEW | FAILED
+  inputSummary  String
+  outputSummary String?
+  startedAt     DateTime          @default(now())
+  completedAt   DateTime?
+  errorMessage  String?
+  executions    AgentExecution[]
+
+  @@index([scenarioId, startedAt])
+}
+
+model AgentExecution {
+  id           String        @id @default(cuid())
+  workflowId   String
+  workflow     AgentWorkflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  agentName    String
+  agentRole    String
+  stepOrder    Int
+  status       String        // IDLE | PROCESSING | COMPLETED | NEEDS_REVIEW | FAILED
+  inputJson    String
+  outputJson   String
+  durationMs   Int
+  errorMessage String?
+  retryCount   Int           @default(0)
+  executedAt   DateTime      @default(now())
+
+  @@index([workflowId, stepOrder])
+}
+
+model Notification {
+  id                String   @id @default(cuid())
+  userId            String?
+  user              User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleTarget        String?  // ADMIN | COORDINATOR | OPERATOR | ALL
+  type              String   // ALERT | ROUTE_CHANGE | APPROVAL_NEEDED | DELIVERY_COMPLETE | SHORTAGE
+  title             String
+  message           String
+  severity          String   @default("INFO") // INFO | WARNING | CRITICAL | SUCCESS
+  isRead            Boolean  @default(false)
+  relatedEntityType String?
+  relatedEntityId   String?
+  createdAt         DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model ActivityLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  actorType  String   // USER | AGENT | SIMULATION | SYSTEM
+  actorName  String
+  action     String
+  entityType String
+  entityId   String
+  detailsJson String
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}
